@@ -3269,7 +3269,7 @@ async function phpSync(){
         else{syncIdleRounds=Math.min(4,syncIdleRounds+1);if(syncFailures===0)next=Math.min(syncIdleMax,syncBase*Math.pow(2,syncIdleRounds))}
       }else syncIdleRounds=0;
       if(shopSide&&(r.j.preChecks||0)!==(ui.preChecks||0)){ui.preChecks=r.j.preChecks||0;softRender()}
-      const was=shopSide?[]:S.orders.filter(checking).map(o=>o.id),moved=list.find(o=>was.includes(o.id)&&(o.ps==='ok'||o.ps==='no'));
+      const was=shopSide?[]:S.orders.filter(checking).map(o=>o.id),moved=list.find(o=>was.includes(o.id)&&(o.ps==='no'||(o.ps==='ok'&&isActive(o))));   // collected while the app was closed: no stale 'say this token' popup
       if(sig!==syncSig){syncSig=sig;S.orders=(shopSide?S.orders.filter(o=>o.shop!==S.auth):[]).concat(list);save();softRender()}
       if(moved)payMoved(moved);
     }
@@ -3304,8 +3304,8 @@ async function phpOrderAct(id,act){
   if(r.s===200&&r.j.order)upsertLocal(mapOrder(r.j.order,false));else ui.toast=(r.j&&r.j.error)||'That did not work. Try again.';
   syncSig='';render();phpSync();
 }
-async function phpShopAct(id,act,body,okMsg){
-  const r=await php('POST','shop/'+S.auth+'/orders/'+id+'/'+act,body);
+const shopBusy={};async function phpShopAct(id,act,body,okMsg){
+  const key=id+'/'+act;if(shopBusy[key])return false;shopBusy[key]=1;let r;try{r=await php('POST','shop/'+S.auth+'/orders/'+id+'/'+act,body)}finally{delete shopBusy[key]}
   const ok=r.s===200&&r.j.order;
   if(ok){const m=mapOrder(r.j.order,true);upsertLocal(m);if(okMsg)ui.toast=typeof okMsg==='function'?okMsg(m):okMsg}else ui.toast=(r.j&&r.j.error)||'That did not work. Try again.';
   syncSig='';render();phpSync();return !!ok;
@@ -3488,7 +3488,7 @@ function loginForm(){
   <label class="lbl" for="lgname">Your name</label>
   <input id="lgname" class="input" maxlength="60" autocomplete="name" enterkeyhint="next" placeholder="Your full name" value="${esc(g.name)}" oninput="lgName(this)" onkeydown="if(event.key==='Enter'){const i=document.getElementById('lgphone');if(i)i.focus()}">
   <label class="lbl" for="lgphone" style="margin-top:10px">Phone number</label>
-  <div class="row2"><input id="lgphone" class="input mono" inputmode="numeric" maxlength="10" autocomplete="tel-national" enterkeyhint="go" placeholder="10 digit mobile number" value="${esc(g.phone)}" oninput="lgPhone(this)" onkeydown="if(event.key==='Enter')profSave()"><button class="btn" id="lgbtn" onclick="profSave()" ${g.busy?'disabled':''}>${g.busy?'Saving':'Continue'}</button></div>
+  <div class="row2"><input id="lgphone" class="input mono" inputmode="numeric" maxlength="16" autocomplete="tel-national" enterkeyhint="go" placeholder="10 digit mobile number" value="${esc(g.phone)}" oninput="lgPhone(this)" onkeydown="if(event.key==='Enter')profSave()"><button class="btn" id="lgbtn" onclick="profSave()" ${g.busy?'disabled':''}>${g.busy?'Saving':'Continue'}</button></div>
   <div id="lgErr" class="err">${esc(g.err)}</div>
   <p class="fine" style="margin-top:2px">Gmail: <b>${esc(g.email)}</b>. <button onclick="lgBack()">Use a different Gmail</button></p>`;
   if(g.step==='password')return `<form novalidate onsubmit="pwSave();return false"><p class="fine" style="margin:0 0 10px">One last step. Create a password for KPR Lunch. Your browser will offer to save it in your Google account, so next time you are logged in without typing anything.</p>
@@ -3531,7 +3531,7 @@ function loginForm(){
 }
 function lgMail(el){const g=lg();g.email=el.value.trim();g.err='';const e=document.getElementById('lgErr');if(e)e.textContent=''}
 function lgName(el){const g=lg();g.name=el.value;g.err='';const e=document.getElementById('lgErr');if(e)e.textContent=''}
-function lgPhone(el){el.value=el.value.replace(/\D/g,'').slice(0,10);const g=lg();g.phone=el.value;g.err='';const e=document.getElementById('lgErr');if(e)e.textContent=''}
+function lgPhone(el){let d=el.value.replace(/\D/g,'');if(d.length>10)d=d.replace(/^(91|0)(?=\d{10}$)/,'');el.value=d.slice(0,10);const g=lg();g.phone=el.value;g.err='';const e=document.getElementById('lgErr');if(e)e.textContent=''}
 function lgCode(el){el.value=el.value.replace(/\D/g,'').slice(0,6);const g=lg();g.code=el.value;g.err='';const e=document.getElementById('lgErr');if(e)e.textContent='';if(g.code.length===6)otpVerify()}
 function lgErrClear(){const g=lg();g.err='';const e=document.getElementById('lgErr');if(e)e.textContent=''}
 function lgUseCode(forgot){const g=lg();const m=document.getElementById('lgmail');if(m)g.email=m.value.trim();g.useCode=forgot!==null;g.forgot=!!forgot;g.err='';render();setTimeout(()=>{const i=document.getElementById('lgmail');if(i)i.focus()},50)}
